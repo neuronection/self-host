@@ -48,6 +48,9 @@ means something is misaligned and the report names it.
   apps need from it, with nginx and Caddy samples.
 - [`docs/compatibility.md`](docs/compatibility.md) — which versions
   `check.sh` knows about and what it checks.
+- [`docs/migration.md`](docs/migration.md) — moving an instance to
+  another VM: backup → carry `.env` → restore; why the data key must
+  travel with the archive.
 
 ## Operating an install
 
