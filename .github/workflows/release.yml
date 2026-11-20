@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
+
+      - name: The check.sh wall (21 cases, fake docker + fake curl)
+        run: bash tests/run.sh
+
+      - name: Matrix drift gate (check.sh embed == matrix.tsv)
+        run: bash tools/embed-matrix.sh --verify
+
+      - name: Build release assets
+        id: build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp check.sh "check-v${VERSION}.sh"
+          sha256sum check.sh "check-v${VERSION}.sh" > SHA256SUMS
+          cat SHA256SUMS
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" check.sh "check-v${{ steps.build.outputs.version }}.sh" SHA256SUMS --clobber
+            gh release edit "$GITHUB_REF_NAME" --latest
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              check.sh "check-v${{ steps.build.outputs.version }}.sh" SHA256SUMS \
+              --title "$GITHUB_REF_NAME" --latest --generate-notes
+          fi
