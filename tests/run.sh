@@ -214,7 +214,7 @@ printf '%03d' 200
 CURL
 chmod +x "$S8/bin/docker" "$S8/bin/curl"
 printf '{"version": "0.18.3"}\n' > "$S8/home/career-assistant/manifest.json"
-printf 'CAREER_TRUSTED_PROXY_COUNT=2\nCAREER_PUBLIC_URL=https://career.example.com\n' \
+printf 'CAREER_TRUSTED_PROXY_COUNT=2\nCAREER_PUBLIC_URL=https://career.example.com\nCAREER_PASSWORD=%s\n' "$SECRET" \
     > "$S8/home/career-assistant/docker/.env"
 
 ST=$(run_check "$S8")
@@ -223,10 +223,42 @@ assert_contains "legacy docker/.env" "$(cat "$WORK/out.txt")" "legacy env note s
 assert_contains "--upgrade" "$(cat "$WORK/out.txt")" "legacy note names the upgrade"
 LEGACY_ST=$(run_check "$S8" --json)
 assert_eq 0 "$LEGACY_ST" "legacy env host --json exits 0"
-if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["apps"][0]; assert c["publicUrl"] == "https://career.example.com"; assert c["trustedProxyKeyPresent"] == "[REDACTED]"; assert d["aligned"] is True; assert any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
-    ok "legacy docker/.env keys read into --json"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=next(a for a in d["apps"] if a["app"] == "career"); assert c["publicUrl"] == "https://career.example.com"; assert c["trustedProxyKeyPresent"] is True; assert d["aligned"] is True; assert any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
+    ok "legacy docker/.env keys read into --json (boolean intact)"
 else
-    bad "legacy docker/.env keys read into --json"
+    bad "legacy docker/.env keys read into --json (boolean intact)"
+fi
+assert_not_contains "$SECRET" "$(cat "$WORK/out.txt")" "secret value still hidden (legacy --json)"
+assert_not_contains "$SECRET" "$(cat "$WORK/err.txt")" "secret value still hidden (legacy stderr)"
+
+# S9: health never used docker/.env — no fallback and no legacy note there
+S9="$WORK/legacy-health"
+rm -rf "$S9"; mkdir -p "$S9/bin" "$S9/home/health-assistant/docker"
+cat > "$S9/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+case "$1" in
+    info) exit 0 ;;
+    ps) case "$*" in *health-assistant*) echo -e "Up 2 hours\t0.0.0.0:8090->80/tcp" ;; esac ;;
+esac
+DOCKER
+cat > "$S9/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%03d' 200
+CURL
+chmod +x "$S9/bin/docker" "$S9/bin/curl"
+printf '{"version": "0.11.2"}\n' > "$S9/home/health-assistant/manifest.json"
+printf 'HA_TRUSTED_PROXY_COUNT=2\nAPP_URL=https://health.example.com\n' \
+    > "$S9/home/health-assistant/docker/.env"
+
+ST=$(run_check "$S9")
+assert_eq 0 "$ST" "health legacy host exits 0"
+assert_not_contains "legacy docker/.env" "$(cat "$WORK/out.txt")" "health emits no legacy note"
+HEALTH_ST=$(run_check "$S9" --json)
+assert_eq 0 "$HEALTH_ST" "health legacy host --json exits 0"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=next(a for a in d["apps"] if a["app"] == "health"); assert c["publicUrl"] is None; assert c["trustedProxyKeyPresent"] is False; assert not any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
+    ok "health ignores docker/.env fallback"
+else
+    bad "health ignores docker/.env fallback"
 fi
 
 echo

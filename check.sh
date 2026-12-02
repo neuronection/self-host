@@ -17,7 +17,8 @@
 #   · https public URL without the app's trusted-proxy-count key → problem
 #   · plain-HTTP deployments get an honest note about HTTPS-tier features
 #   · a pre-upgrade host still on docker/.env is read as a legacy fallback
-#     and noted (migration warning only, never a failure)
+#     for career/study and noted (migration warning only, never a failure);
+#     health never used the legacy path, so it is never read there
 #
 # Product env files are read ONLY for key presence; secret-shaped values
 # never enter the output (PASSWORD/TOKEN/SECRET/KEY is redacted in every
@@ -106,7 +107,8 @@ printf '%s\n' "$MATRIX" | while IFS=$'\t' read -r APP PROJECT DIR ENV_FILE HEALT
 
     ENV_PATH="$DIR_PATH/$ENV_FILE"
     LEGACY_ENV=0
-    if [ ! -f "$ENV_PATH" ] && [ "$ENV_FILE" = ".env" ] && [ -f "$DIR_PATH/docker/.env" ]; then
+    if [ ! -f "$ENV_PATH" ] && [ "$APP" != "health" ] && [ "$ENV_FILE" = ".env" ] \
+        && [ -f "$DIR_PATH/docker/.env" ]; then
         ENV_PATH="$DIR_PATH/docker/.env"
         LEGACY_ENV=1
     fi
@@ -139,10 +141,21 @@ RED = re.compile(r"(?im)^([^=\n]*(?:PASSWORD|TOKEN|SECRET|KEY)[^=\n]*)=.*$")
 def redact(text: str) -> str:
     return RED.sub(lambda m: m.group(1) + "=[REDACTED]", text)
 
+SECRET_KEY = re.compile(r"(?i)(password|token|secret|key)")
+
 def redact_obj(obj):
     if isinstance(obj, dict):
-        return {k: ("[REDACTED]" if re.search(r"(?i)(password|token|secret|key)", k) else redact_obj(v))
-                for k, v in obj.items()}
+        out = {}
+        for k, v in obj.items():
+            # Only secret-valued string fields are redacted. Structural
+            # booleans (trustedProxyKeyPresent, publicUrlKeyPresent) keep
+            # their real value so --json consumers can tell presence from
+            # absence.
+            if isinstance(v, str) and SECRET_KEY.search(k):
+                out[k] = "[REDACTED]"
+            else:
+                out[k] = redact_obj(v)
+        return out
     if isinstance(obj, list):
         return [redact_obj(v) for v in obj]
     if isinstance(obj, str):
