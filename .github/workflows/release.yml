@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing vX.Y.Z tag to verify and release"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -13,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Install shellcheck
         run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
@@ -30,23 +37,26 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Build release assets
-        id: build
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           cp check.sh "check-v${VERSION}.sh"
           sha256sum check.sh "check-v${VERSION}.sh" > SHA256SUMS
           cat SHA256SUMS
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          version="${{ steps.build.outputs.version }}"
+          tag="$TAG"
+          version="${TAG#v}"
 
           # Only a stable tag (no semver prerelease suffix) may be "latest".
           stable=0
