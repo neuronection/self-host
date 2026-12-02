@@ -49,7 +49,8 @@ means something is misaligned and the report names it.
 - [`docs/compatibility.md`](docs/compatibility.md) — which versions
   `check.sh` knows about and what it checks.
 - [`docs/migration.md`](docs/migration.md) — moving an instance to
-  another VM: backup → carry `.env` → restore; why the data key must
+  another VM: backup (the archive includes `.env`) → restore with
+  `--with-env` → merge the key-level diff; why the data key must
   travel with the archive.
 
 ## Operating an install
