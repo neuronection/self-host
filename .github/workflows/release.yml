@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install shellcheck
         run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
@@ -22,6 +22,14 @@ jobs:
 
       - name: Matrix drift gate (check.sh embed == matrix.tsv)
         run: bash tools/embed-matrix.sh --verify
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Build release assets
         id: build
@@ -36,11 +44,59 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" check.sh "check-v${{ steps.build.outputs.version }}.sh" SHA256SUMS --clobber
-            gh release edit "$GITHUB_REF_NAME" --latest
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${{ steps.build.outputs.version }}"
+
+          # Only a stable tag (no semver prerelease suffix) may be "latest".
+          stable=0
+          case "$tag" in
+            *-*) ;;
+            *) stable=1 ;;
+          esac
+
+          # Current "latest" release. A 404 means none exists yet; every
+          # other gh error fails closed rather than being read as "no latest".
+          err="$(mktemp)"
+          if current="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>"$err")"; then
+            :
+          elif grep -q 'HTTP 404' "$err"; then
+            current=""
           else
-            gh release create "$GITHUB_REF_NAME" \
-              check.sh "check-v${{ steps.build.outputs.version }}.sh" SHA256SUMS \
-              --title "$GITHUB_REF_NAME" --latest --generate-notes
+            cat "$err" >&2
+            echo "could not determine the current latest release; failing closed" >&2
+            exit 1
+          fi
+          rm -f "$err"
+
+          # Never move "latest" backwards. An older tag is explicitly
+          # demoted; an equal tag is left alone; a newer or first stable tag
+          # is promoted. sort -V is the semver comparison the plan requires.
+          latest_args=()
+          if [ "$stable" = 1 ]; then
+            if [ -z "$current" ]; then
+              latest_args=(--latest)
+            elif [ "$tag" != "$current" ]; then
+              newest="$(printf '%s\n%s\n' "$current" "$tag" | sort -V | tail -n 1)"
+              if [ "$newest" = "$tag" ]; then
+                latest_args=(--latest)
+              else
+                latest_args=(--latest=false)
+              fi
+            fi
+          else
+            latest_args=(--latest=false)
+          fi
+          echo "latest guard: current='${current:-none}' new='${tag}' flag='${latest_args[*]:-none}'"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" check.sh "check-v${version}.sh" SHA256SUMS --clobber
+            # An equal tag is already latest; gh release edit needs a flag.
+            if [ "${#latest_args[@]}" -gt 0 ]; then
+              gh release edit "$tag" "${latest_args[@]}"
+            fi
+          else
+            gh release create "$tag" \
+              check.sh "check-v${version}.sh" SHA256SUMS \
+              --title "$tag" "${latest_args[@]}" --generate-notes
           fi
