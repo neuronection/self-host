@@ -20,6 +20,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate release tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash tools/validate-release-tag.sh
 
       - name: Install shellcheck
         run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
@@ -39,6 +46,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate release tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash tools/validate-release-tag.sh
 
       - name: Build release assets
         env:

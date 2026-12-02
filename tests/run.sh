@@ -261,6 +261,79 @@ else
     bad "health ignores docker/.env fallback"
 fi
 
+# ── release workflow: fail-closed tag validation (P1) ─────────────────────
+# The release workflow must not build or publish from a branch or a
+# fabricated ref. Both jobs run tools/validate-release-tag.sh with TAG from
+# `inputs.tag || github.ref_name`, after a tags-fetching checkout.
+
+WF="$CORE/.github/workflows/release.yml"
+VAL="$CORE/tools/validate-release-tag.sh"
+
+if [ -f "$VAL" ]; then ok "release tag validator exists"; else bad "release tag validator missing"; fi
+if bash -n "$VAL"; then ok "validate-release-tag.sh parses"; else bad "validate-release-tag.sh parses"; fi
+
+assert_eq 2 "$(grep -cF 'name: Validate release tag' "$WF")" "validation step present in verify and release"
+assert_eq 2 "$(grep -cF 'bash tools/validate-release-tag.sh' "$WF")" "both jobs run the validator"
+assert_eq 2 "$(grep -cF 'fetch-depth: 0' "$WF")" "both checkouts fetch full history/tags"
+assert_eq 2 "$(grep -cF 'fetch-tags: true' "$WF")" "both checkouts fetch tags"
+assert_eq 6 "$(grep -cF '${{ inputs.tag || github.ref_name }}' "$WF")" "TAG passed via env/ref, not run interpolation"
+
+# Validation must precede any gh release call in the release job.
+REL_START="$(grep -nE '^  release:' "$WF" | cut -d: -f1)"
+VAL_LINE="$(awk -v s="${REL_START:-0}" 'NR > s && /name: Validate release tag/ {print NR; exit}' "$WF")"
+GH_LINE="$(awk -v s="${REL_START:-0}" 'NR > s && /gh release (view|upload|create|edit)/ {print NR; exit}' "$WF")"
+if [ -n "$VAL_LINE" ] && [ -n "$GH_LINE" ] && [ "$VAL_LINE" -lt "$GH_LINE" ]; then
+    ok "release job validates before any gh release call"
+else
+    bad "release job validates before any gh release call (validation=${VAL_LINE:-none}, gh=${GH_LINE:-none})"
+fi
+assert_contains "sort -V" "$(cat "$WF")" "latest guard comparison retained"
+assert_contains "--latest=false" "$(cat "$WF")" "prerelease cannot take latest"
+
+# Behaviour: run the real validator in a throwaway repo that has tags.
+TAGR="$WORK/tagrepo"
+rm -rf "$TAGR"; mkdir -p "$TAGR"
+git -C "$TAGR" init -q
+git -C "$TAGR" -c user.name=test -c user.email=test@example.invalid \
+    commit -q --allow-empty -m init
+git -C "$TAGR" tag v1.2.3
+git -C "$TAGR" tag v1.2.3-rc.1
+git -C "$TAGR" branch v8.8.8          # branch whose name looks like a tag
+BRANCH_NAME="$(git -C "$TAGR" symbolic-ref --short HEAD)"
+
+run_validator() { # tag -> prints exit code, leaves output in tag.out/tag.err
+    ( cd "$TAGR" && TAG="$1" bash "$VAL" ) > "$WORK/tag.out" 2> "$WORK/tag.err"
+    echo $?
+}
+
+assert_eq 0 "$(run_validator v1.2.3)" "existing stable tag validates"
+assert_eq 0 "$(run_validator v1.2.3-rc.1)" "existing prerelease tag validates"
+
+RC=$(run_validator "$BRANCH_NAME")
+if [ "$RC" -ne 0 ] && grep -qF 'not a release tag' "$WORK/tag.err"; then
+    ok "branch ref fails closed"
+else
+    bad "branch ref fails closed (exit $RC)"
+fi
+RC=$(run_validator v999)
+if [ "$RC" -ne 0 ] && grep -qF 'not a release tag' "$WORK/tag.err"; then
+    ok "non-semver ref fails closed"
+else
+    bad "non-semver ref fails closed (exit $RC)"
+fi
+RC=$(run_validator v8.8.8)
+if [ "$RC" -ne 0 ] && grep -qF 'does not exist' "$WORK/tag.err"; then
+    ok "tag-shaped branch fails closed (tag missing)"
+else
+    bad "tag-shaped branch fails closed (exit $RC)"
+fi
+RC=$(run_validator v0.0.1)
+if [ "$RC" -ne 0 ] && grep -qF 'does not exist' "$WORK/tag.err"; then
+    ok "missing tag fails closed"
+else
+    bad "missing tag fails closed (exit $RC)"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
     say "check.sh self-test: $PASS passed"
