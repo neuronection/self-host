@@ -22,6 +22,16 @@ the new host.
 > before the first off-host copy. If you must copy an archive by hand,
 > encrypt it first and keep the private key off the VM.
 
+## Existing installs: `docker/.env` → `.env`
+
+Career and study installs created before the family env contract keep
+the live env file at `docker/.env`; health has always used the root
+`.env`. The next `--upgrade` (the bootstrap one-liner, which hands off
+to the new release's `scripts/update.sh`) migrates `docker/.env` to
+`.env` and leaves the old `docker/.env` in the pre-upgrade tree, so
+`--rollback` still restores the previous install. After the migration,
+edit the root `.env`; `docker/.env` is only the old copy.
+
 ## Runbook (per app)
 
 On the **old** VM:
@@ -32,8 +42,9 @@ bash scripts/backup.sh           # → backups/career-assistant-<ts>.tar.gz[.age
 ```
 
 The archive contains `database.dump`, the app's data/uploads volume
-(when the app stores files locally), the env file (mode `600`) and
-`manifest.json`. Transfer the **encrypted** archive to the new VM
+(when the app stores files locally), the env file (mode `600`),
+`installer.json` and `manifest.json`. Transfer the **encrypted** archive
+to the new VM
 (scp/rsync, or pull it from the configured off-host target:
 `BACKUP_REMOTE` / study's equivalents / health's `BACKUP_DESTINATION`).
 
@@ -53,9 +64,9 @@ bash scripts/install.sh
 bash scripts/restore.sh /path/to/career-assistant-<ts>.tar.gz --with-env
 
 # 4. review the key-level diff restore printed, merge the archived secret
-#    values you need (data key, provider keys) into the live docker/.env,
+#    values you need (data key, provider keys) into the live root `.env`,
 #    keeping the new install's database credentials and host-specific
-#    values; then restart and delete docker/.env.restored (mode 600)
+#    values; then restart and delete .env.restored (mode 600)
 bash scripts/install.sh
 
 # 5. verify
@@ -74,7 +85,7 @@ confirmation flag.
 
 ### Study — in place, explicit `--yes`
 
-Paths are the same (`~/study-assistant`, `docker/.env`), but the
+Paths are the same (`~/study-assistant`, `.env`), but the
 restore requires the explicit confirmation flag `--yes`:
 
 ```bash
