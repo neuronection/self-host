@@ -68,7 +68,7 @@ bash scripts/uninstall.sh --purge   # …and delete this app's volumes (asks)
 
 ```text
 check.sh            read-only alignment verifier (self-contained)
-matrix.tsv          the compatibility matrix check.sh embeds at release
+matrix.tsv          the compatibility matrix (generated in dev, embedded in check.sh)
 docs/               co-location, byo-proxy, compatibility
 tests/run.sh        the check.sh wall: 21 cases, fake docker + fake curl
 ```

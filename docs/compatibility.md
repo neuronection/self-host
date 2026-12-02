@@ -1,6 +1,10 @@
 # Compatibility matrix
 
 `check.sh` embeds this table at release time (from [`matrix.tsv`](../matrix.tsv)).
+`matrix.tsv` itself is **generated** from the family installer contract
+(`dev/contracts/installer/products/*.json` plus
+`selfhost-matrix.meta.json`) and synced by `dev/scripts/sync-installer.sh`;
+never hand-edit it in this repo.
 Products release independently of this repo, so the matrix expresses a
 **floor**, not a ceiling:
 
@@ -37,7 +41,20 @@ upgrade.
 
 ## Refresh cadence
 
-When a product ships a release you want recognized, bump its row in
-`matrix.tsv` (both `min` stays, `max` moves) and cut a new `check.sh`
-release — the release workflow re-embeds the table and re-verifies the
-drift gate (`tools/embed-matrix.sh --verify`).
+When a product ships a release you want recognized, bump its `max_known`
+(and `min_version` only for a new co-location floor) in
+`dev/contracts/installer/selfhost-matrix.meta.json`, regenerate the
+template with `python3 scripts/generate-selfhost-matrix.py`, sync it to
+this repo, then re-embed and verify:
+
+```bash
+# in dev/
+python3 scripts/generate-selfhost-matrix.py --check
+bash scripts/sync-installer.sh --artifact selfhost-matrix --target-root <self-host checkout>
+# in self-host/
+bash tools/embed-matrix.sh --render
+bash tools/embed-matrix.sh --check
+```
+
+Cut a new `check.sh` release — the release workflow re-verifies the drift
+gate (`tools/embed-matrix.sh --verify`).
