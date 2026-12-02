@@ -16,6 +16,8 @@
 #         independently of this repo)
 #   · https public URL without the app's trusted-proxy-count key → problem
 #   · plain-HTTP deployments get an honest note about HTTPS-tier features
+#   · a pre-upgrade host still on docker/.env is read as a legacy fallback
+#     and noted (migration warning only, never a failure)
 #
 # Product env files are read ONLY for key presence; secret-shaped values
 # never enter the output (PASSWORD/TOKEN/SECRET/KEY is redacted in every
@@ -102,19 +104,26 @@ printf '%s\n' "$MATRIX" | while IFS=$'\t' read -r APP PROJECT DIR ENV_FILE HEALT
         HEALTH_CODE="$(curl -m 5 -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${HOST_PORT}${HEALTH_PATH}" 2>/dev/null || true)"
     fi
 
+    ENV_PATH="$DIR_PATH/$ENV_FILE"
+    LEGACY_ENV=0
+    if [ ! -f "$ENV_PATH" ] && [ "$ENV_FILE" = ".env" ] && [ -f "$DIR_PATH/docker/.env" ]; then
+        ENV_PATH="$DIR_PATH/docker/.env"
+        LEGACY_ENV=1
+    fi
+
     PUBLIC_URL="" PROXY_PRESENT=0
-    if [ -f "$DIR_PATH/$ENV_FILE" ]; then
-        PROXY_PRESENT="$(python3 -c 'import sys; print(1 if any(l.split("=",1)[0].strip()==sys.argv[1] for l in open(sys.argv[2],encoding="utf-8",errors="replace")) else 0)' "$PROXY_KEY" "$DIR_PATH/$ENV_FILE" 2>/dev/null || echo 0)"
+    if [ -f "$ENV_PATH" ]; then
+        PROXY_PRESENT="$(python3 -c 'import sys; print(1 if any(l.split("=",1)[0].strip()==sys.argv[1] for l in open(sys.argv[2],encoding="utf-8",errors="replace")) else 0)' "$PROXY_KEY" "$ENV_PATH" 2>/dev/null || echo 0)"
         PUBLIC_URL="$(python3 -c 'import sys
 for l in open(sys.argv[1], encoding="utf-8", errors="replace"):
     k, _, v = l.strip().partition("=")
     if k.strip() == sys.argv[2]:
-        print(v.strip()); break' "$DIR_PATH/$ENV_FILE" "$PUBKEY_KEY" 2>/dev/null || true)"
+        print(v.strip()); break' "$ENV_PATH" "$PUBKEY_KEY" 2>/dev/null || true)"
     fi
 
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$APP" "$INSTALLED" "$RUNNING" "$HOST_PORT" "$ROW_VER" "$HEALTH_CODE" \
-        "$PUBLIC_URL" "$PROXY_PRESENT" "$DEF_PORT" "$MIN_VERSION" "$MAX_KNOWN" "$PROXY_KEY"
+        "$PUBLIC_URL" "$PROXY_PRESENT" "$DEF_PORT" "$MIN_VERSION" "$MAX_KNOWN" "$PROXY_KEY" "$LEGACY_ENV"
 done > "$FACTS_FILE"
 
 # ── stage 2: compare, report, decide (python) ──────────────────────────────
@@ -149,10 +158,10 @@ issues, warnings, notes, apps, port_owner = [], [], [], [], {}
 with open(sys.argv[1], encoding="utf-8") as fh:
     for line in fh:
         cols = line.rstrip("\n").split("\t")
-        if len(cols) != 12:
+        if len(cols) != 13:
             continue
         app, installed, running, host_port, ver, health_code, purl, proxy_present, \
-            expected_port, min_version, max_known, proxy_key = cols
+            expected_port, min_version, max_known, proxy_key, legacy_env = cols
         vt, min_t, max_t = ver_tuple(ver), ver_tuple(min_version), ver_tuple(max_known)
         row = {
             "app": app,
@@ -169,6 +178,9 @@ with open(sys.argv[1], encoding="utf-8") as fh:
             "newerThanMatrix": bool(max_t and vt and vt > max_t),
         }
         apps.append(row)
+
+        if legacy_env == "1":
+            notes.append(f"{app}: using legacy docker/.env — the next --upgrade migrates it to .env")
 
         if not row["installed"]:
             notes.append(f"{app}: not installed (nothing to check)")

@@ -198,6 +198,37 @@ assert_eq 0 "$ST" "--help exits 0"
 ST=$(run_check "$S1")
 assert_eq 0 "$ST" "re-run still exits 0"
 
+# S8: legacy env fallback — career not yet upgraded still uses docker/.env
+S8="$WORK/legacy"
+rm -rf "$S8"; mkdir -p "$S8/bin" "$S8/home/career-assistant/docker"
+cat > "$S8/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+case "$1" in
+    info) exit 0 ;;
+    ps) case "$*" in *career-assistant*) echo -e "Up 2 hours\t0.0.0.0:8092->80/tcp" ;; esac ;;
+esac
+DOCKER
+cat > "$S8/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%03d' 200
+CURL
+chmod +x "$S8/bin/docker" "$S8/bin/curl"
+printf '{"version": "0.18.3"}\n' > "$S8/home/career-assistant/manifest.json"
+printf 'CAREER_TRUSTED_PROXY_COUNT=2\nCAREER_PUBLIC_URL=https://career.example.com\n' \
+    > "$S8/home/career-assistant/docker/.env"
+
+ST=$(run_check "$S8")
+assert_eq 0 "$ST" "legacy env host exits 0"
+assert_contains "legacy docker/.env" "$(cat "$WORK/out.txt")" "legacy env note shown"
+assert_contains "--upgrade" "$(cat "$WORK/out.txt")" "legacy note names the upgrade"
+LEGACY_ST=$(run_check "$S8" --json)
+assert_eq 0 "$LEGACY_ST" "legacy env host --json exits 0"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["apps"][0]; assert c["publicUrl"] == "https://career.example.com"; assert c["trustedProxyKeyPresent"] == "[REDACTED]"; assert d["aligned"] is True; assert any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
+    ok "legacy docker/.env keys read into --json"
+else
+    bad "legacy docker/.env keys read into --json"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
     say "check.sh self-test: $PASS passed"
