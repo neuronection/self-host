@@ -49,7 +49,8 @@ means something is misaligned and the report names it.
 - [`docs/compatibility.md`](docs/compatibility.md) — which versions
   `check.sh` knows about and what it checks.
 - [`docs/migration.md`](docs/migration.md) — moving an instance to
-  another VM: backup → carry `.env` → restore; why the data key must
+  another VM: backup (the archive includes `.env`) → restore with
+  `--with-env` → merge the key-level diff; why the data key must
   travel with the archive.
 
 ## Operating an install
@@ -67,7 +68,7 @@ bash scripts/uninstall.sh --purge   # …and delete this app's volumes (asks)
 
 ```text
 check.sh            read-only alignment verifier (self-contained)
-matrix.tsv          the compatibility matrix check.sh embeds at release
+matrix.tsv          the compatibility matrix (generated in dev, embedded in check.sh)
 docs/               co-location, byo-proxy, compatibility
 tests/run.sh        the check.sh wall: 21 cases, fake docker + fake curl
 ```

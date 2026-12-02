@@ -8,7 +8,7 @@
 # workflow so the repo can never publish a stale matrix).
 #
 # Usage:
-#   tools/embed-matrix.sh --verify
+#   tools/embed-matrix.sh --verify          # or --check (alias)
 #   tools/embed-matrix.sh --render
 
 set -euo pipefail
@@ -31,7 +31,7 @@ current_block() {
 }
 
 case "${1:-}" in
-    --verify)
+    --verify|--check)
         if [ "$(current_block)" = "$(render_block)" ]; then
             echo "matrix: check.sh embed matches matrix.tsv"
         else
@@ -58,7 +58,7 @@ print("matrix: check.sh re-embedded from matrix.tsv")
 PY
         ;;
     *)
-        echo "usage: tools/embed-matrix.sh --verify | --render" >&2
+        echo "usage: tools/embed-matrix.sh --verify|--check | --render" >&2
         exit 1
         ;;
 esac

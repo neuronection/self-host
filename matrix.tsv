@@ -4,6 +4,6 @@
 # max_known = newest release the embedded matrix was refreshed for; newer
 # installed versions are WARNED about, never failed (products release
 # independently of this repo).
-career	career-assistant	career-assistant	docker/.env	/health	8092	0.18.3	0.18.3	CAREER_TRUSTED_PROXY_COUNT	CAREER_PUBLIC_URL
-study	study-assistant	study-assistant	docker/.env	/api/v1/health	8091	0.14.3	0.14.3	SA_TRUSTED_PROXY_COUNT	SA_PUBLIC_URL
+career	career-assistant	career-assistant	.env	/health	8092	0.18.3	0.18.3	CAREER_TRUSTED_PROXY_COUNT	CAREER_PUBLIC_URL
+study	study-assistant	study-assistant	.env	/api/v1/health	8091	0.14.3	0.14.3	SA_TRUSTED_PROXY_COUNT	SA_PUBLIC_URL
 health	health-assistant	health-assistant	.env	/health	8090	0.11.2	0.11.2	HA_TRUSTED_PROXY_COUNT	APP_URL

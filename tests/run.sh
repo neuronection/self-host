@@ -83,13 +83,13 @@ cat > "$S1/bin/curl" <<'CURL'
 printf '%03d' 200
 CURL
 chmod +x "$S1/bin/docker" "$S1/bin/curl"
-for spec in "career-assistant 0.18.3 career docker/.env CAREER_TRUSTED_PROXY_COUNT=2 CAREER_PUBLIC_URL=https://career.example.com" \
-            "study-assistant 0.14.3 study docker/.env SA_TRUSTED_PROXY_COUNT=2" \
+for spec in "career-assistant 0.18.3 career .env CAREER_TRUSTED_PROXY_COUNT=2 CAREER_PUBLIC_URL=https://career.example.com" \
+            "study-assistant 0.14.3 study .env SA_TRUSTED_PROXY_COUNT=2" \
             "health-assistant 0.11.2 health .env HA_TRUSTED_PROXY_COUNT=2 APP_URL=https://health.example.com"; do
     # fixed-field rows; deliberate word split
     # shellcheck disable=SC2086
     set -- $spec
-    mkdir -p "$S1/home/$1/$4" 2>/dev/null || mkdir -p "$S1/home/$1"
+    mkdir -p "$S1/home/$1"
     printf '{"version": "%s"}\n' "$2" > "$S1/home/$1/manifest.json"
     ENVF="$S1/home/$1/$4"
     mkdir -p "$(dirname "$ENVF")"
@@ -130,9 +130,9 @@ cat > "$S2/bin/curl" <<'CURL'
 printf '%03d' 200
 CURL
 chmod +x "$S2/bin/docker" "$S2/bin/curl"
-mkdir -p "$S2/home/career-assistant/docker" "$S2/home/study-assistant/docker" "$S2/home/health-assistant"
+mkdir -p "$S2/home/career-assistant" "$S2/home/study-assistant" "$S2/home/health-assistant"
 printf '{"version": "0.18.2"}\n' > "$S2/home/career-assistant/manifest.json"
-printf 'CAREER_SESSION_KEY=secretish\nCAREER_PUBLIC_URL=https://career.example.com\n' > "$S2/home/career-assistant/docker/.env"
+printf 'CAREER_SESSION_KEY=secretish\nCAREER_PUBLIC_URL=https://career.example.com\n' > "$S2/home/career-assistant/.env"
 printf '{"version": "0.14.3"}\n' > "$S2/home/study-assistant/manifest.json"
 printf '{"version": "0.11.2"}\n' > "$S2/home/health-assistant/manifest.json"
 
@@ -146,7 +146,7 @@ assert_contains "https but CAREER_TRUSTED_PROXY_COUNT is not set" "$(cat "$WORK/
 # even when the same key name appears in the env file.
 SECRET="super-secret-value-abc123"
 printf 'CAREER_PASSWORD=%s\nCAREER_TRUSTED_PROXY_COUNT=1\nCAREER_PUBLIC_URL=https://career.example.com\n' "$SECRET" \
-    > "$S2/home/career-assistant/docker/.env"
+    > "$S2/home/career-assistant/.env"
 ST=$(run_check "$S2" --json)
 assert_not_contains "$SECRET" "$(cat "$WORK/out.txt")" "secret value never printed (--json)"
 assert_not_contains "$SECRET" "$(cat "$WORK/err.txt")" "secret value never printed (stderr)"
@@ -197,6 +197,142 @@ assert_eq 0 "$ST" "--help exits 0"
 # S7: read-only guarantee — nothing outside the sandbox changes
 ST=$(run_check "$S1")
 assert_eq 0 "$ST" "re-run still exits 0"
+
+# S8: legacy env fallback — career not yet upgraded still uses docker/.env
+S8="$WORK/legacy"
+rm -rf "$S8"; mkdir -p "$S8/bin" "$S8/home/career-assistant/docker"
+cat > "$S8/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+case "$1" in
+    info) exit 0 ;;
+    ps) case "$*" in *career-assistant*) echo -e "Up 2 hours\t0.0.0.0:8092->80/tcp" ;; esac ;;
+esac
+DOCKER
+cat > "$S8/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%03d' 200
+CURL
+chmod +x "$S8/bin/docker" "$S8/bin/curl"
+printf '{"version": "0.18.3"}\n' > "$S8/home/career-assistant/manifest.json"
+printf 'CAREER_TRUSTED_PROXY_COUNT=2\nCAREER_PUBLIC_URL=https://career.example.com\nCAREER_PASSWORD=%s\n' "$SECRET" \
+    > "$S8/home/career-assistant/docker/.env"
+
+ST=$(run_check "$S8")
+assert_eq 0 "$ST" "legacy env host exits 0"
+assert_contains "legacy docker/.env" "$(cat "$WORK/out.txt")" "legacy env note shown"
+assert_contains "--upgrade" "$(cat "$WORK/out.txt")" "legacy note names the upgrade"
+LEGACY_ST=$(run_check "$S8" --json)
+assert_eq 0 "$LEGACY_ST" "legacy env host --json exits 0"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=next(a for a in d["apps"] if a["app"] == "career"); assert c["publicUrl"] == "https://career.example.com"; assert c["trustedProxyKeyPresent"] is True; assert d["aligned"] is True; assert any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
+    ok "legacy docker/.env keys read into --json (boolean intact)"
+else
+    bad "legacy docker/.env keys read into --json (boolean intact)"
+fi
+assert_not_contains "$SECRET" "$(cat "$WORK/out.txt")" "secret value still hidden (legacy --json)"
+assert_not_contains "$SECRET" "$(cat "$WORK/err.txt")" "secret value still hidden (legacy stderr)"
+
+# S9: health never used docker/.env — no fallback and no legacy note there
+S9="$WORK/legacy-health"
+rm -rf "$S9"; mkdir -p "$S9/bin" "$S9/home/health-assistant/docker"
+cat > "$S9/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+case "$1" in
+    info) exit 0 ;;
+    ps) case "$*" in *health-assistant*) echo -e "Up 2 hours\t0.0.0.0:8090->80/tcp" ;; esac ;;
+esac
+DOCKER
+cat > "$S9/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%03d' 200
+CURL
+chmod +x "$S9/bin/docker" "$S9/bin/curl"
+printf '{"version": "0.11.2"}\n' > "$S9/home/health-assistant/manifest.json"
+printf 'HA_TRUSTED_PROXY_COUNT=2\nAPP_URL=https://health.example.com\n' \
+    > "$S9/home/health-assistant/docker/.env"
+
+ST=$(run_check "$S9")
+assert_eq 0 "$ST" "health legacy host exits 0"
+assert_not_contains "legacy docker/.env" "$(cat "$WORK/out.txt")" "health emits no legacy note"
+HEALTH_ST=$(run_check "$S9" --json)
+assert_eq 0 "$HEALTH_ST" "health legacy host --json exits 0"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=next(a for a in d["apps"] if a["app"] == "health"); assert c["publicUrl"] is None; assert c["trustedProxyKeyPresent"] is False; assert not any("legacy docker/.env" in n for n in d["notes"])' "$WORK/out.txt"; then
+    ok "health ignores docker/.env fallback"
+else
+    bad "health ignores docker/.env fallback"
+fi
+
+# ── release workflow: fail-closed tag validation (P1) ─────────────────────
+# The release workflow must not build or publish from a branch or a
+# fabricated ref. Both jobs run tools/validate-release-tag.sh with TAG from
+# `inputs.tag || github.ref_name`, after a tags-fetching checkout.
+
+WF="$CORE/.github/workflows/release.yml"
+VAL="$CORE/tools/validate-release-tag.sh"
+
+if [ -f "$VAL" ]; then ok "release tag validator exists"; else bad "release tag validator missing"; fi
+if bash -n "$VAL"; then ok "validate-release-tag.sh parses"; else bad "validate-release-tag.sh parses"; fi
+
+assert_eq 2 "$(grep -cF 'name: Validate release tag' "$WF")" "validation step present in verify and release"
+assert_eq 2 "$(grep -cF 'bash tools/validate-release-tag.sh' "$WF")" "both jobs run the validator"
+assert_eq 2 "$(grep -cF 'fetch-depth: 0' "$WF")" "both checkouts fetch full history/tags"
+assert_eq 2 "$(grep -cF 'fetch-tags: true' "$WF")" "both checkouts fetch tags"
+assert_eq 6 "$(grep -cF '${{ inputs.tag || github.ref_name }}' "$WF")" "TAG passed via env/ref, not run interpolation"
+
+# Validation must precede any gh release call in the release job.
+REL_START="$(grep -nE '^  release:' "$WF" | cut -d: -f1)"
+VAL_LINE="$(awk -v s="${REL_START:-0}" 'NR > s && /name: Validate release tag/ {print NR; exit}' "$WF")"
+GH_LINE="$(awk -v s="${REL_START:-0}" 'NR > s && /gh release (view|upload|create|edit)/ {print NR; exit}' "$WF")"
+if [ -n "$VAL_LINE" ] && [ -n "$GH_LINE" ] && [ "$VAL_LINE" -lt "$GH_LINE" ]; then
+    ok "release job validates before any gh release call"
+else
+    bad "release job validates before any gh release call (validation=${VAL_LINE:-none}, gh=${GH_LINE:-none})"
+fi
+assert_contains "sort -V" "$(cat "$WF")" "latest guard comparison retained"
+assert_contains "--latest=false" "$(cat "$WF")" "prerelease cannot take latest"
+
+# Behaviour: run the real validator in a throwaway repo that has tags.
+TAGR="$WORK/tagrepo"
+rm -rf "$TAGR"; mkdir -p "$TAGR"
+git -C "$TAGR" init -q
+git -C "$TAGR" -c user.name=test -c user.email=test@example.invalid \
+    commit -q --allow-empty -m init
+git -C "$TAGR" tag v1.2.3
+git -C "$TAGR" tag v1.2.3-rc.1
+git -C "$TAGR" branch v8.8.8          # branch whose name looks like a tag
+BRANCH_NAME="$(git -C "$TAGR" symbolic-ref --short HEAD)"
+
+run_validator() { # tag -> prints exit code, leaves output in tag.out/tag.err
+    ( cd "$TAGR" && TAG="$1" bash "$VAL" ) > "$WORK/tag.out" 2> "$WORK/tag.err"
+    echo $?
+}
+
+assert_eq 0 "$(run_validator v1.2.3)" "existing stable tag validates"
+assert_eq 0 "$(run_validator v1.2.3-rc.1)" "existing prerelease tag validates"
+
+RC=$(run_validator "$BRANCH_NAME")
+if [ "$RC" -ne 0 ] && grep -qF 'not a release tag' "$WORK/tag.err"; then
+    ok "branch ref fails closed"
+else
+    bad "branch ref fails closed (exit $RC)"
+fi
+RC=$(run_validator v999)
+if [ "$RC" -ne 0 ] && grep -qF 'not a release tag' "$WORK/tag.err"; then
+    ok "non-semver ref fails closed"
+else
+    bad "non-semver ref fails closed (exit $RC)"
+fi
+RC=$(run_validator v8.8.8)
+if [ "$RC" -ne 0 ] && grep -qF 'does not exist' "$WORK/tag.err"; then
+    ok "tag-shaped branch fails closed (tag missing)"
+else
+    bad "tag-shaped branch fails closed (exit $RC)"
+fi
+RC=$(run_validator v0.0.1)
+if [ "$RC" -ne 0 ] && grep -qF 'does not exist' "$WORK/tag.err"; then
+    ok "missing tag fails closed"
+else
+    bad "missing tag fails closed (exit $RC)"
+fi
 
 echo
 if [ "$FAIL" -eq 0 ]; then
