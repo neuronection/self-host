@@ -17,8 +17,8 @@ Products release independently of this repo, so the matrix expresses a
 
 | App | Install dir | Env file | Health path | Default port | min version | max known |
 |---|---|---|---|---|---|---|
-| career | `~/career-assistant` | `docker/.env` | `/health` | 8092 | **0.18.3** | 0.18.3 |
-| study | `~/study-assistant` | `docker/.env` | `/api/v1/health` | 8091 | **0.14.3** | 0.14.3 |
+| career | `~/career-assistant` | `.env` | `/health` | 8092 | **0.18.3** | 0.18.3 |
+| study | `~/study-assistant` | `.env` | `/api/v1/health` | 8091 | **0.14.3** | 0.14.3 |
 | health | `~/health-assistant` | `.env` | `/health` | 8090 | **0.11.2** | 0.11.2 |
 
 `min` versions are the first releases with per-app cookie prefixes

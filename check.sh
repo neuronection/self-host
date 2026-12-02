@@ -65,8 +65,8 @@ docker info >/dev/null 2>&1 || die "docker is not reachable (daemon down or no p
 
 # ── embedded compatibility matrix (generated from matrix.tsv) ──────────────
 # BEGIN MATRIX (generated from matrix.tsv — do not hand-edit this block)
-MATRIX='career	career-assistant	career-assistant	docker/.env	/health	8092	0.18.3	0.18.3	CAREER_TRUSTED_PROXY_COUNT	CAREER_PUBLIC_URL
-study	study-assistant	study-assistant	docker/.env	/api/v1/health	8091	0.14.3	0.14.3	SA_TRUSTED_PROXY_COUNT	SA_PUBLIC_URL
+MATRIX='career	career-assistant	career-assistant	.env	/health	8092	0.18.3	0.18.3	CAREER_TRUSTED_PROXY_COUNT	CAREER_PUBLIC_URL
+study	study-assistant	study-assistant	.env	/api/v1/health	8091	0.14.3	0.14.3	SA_TRUSTED_PROXY_COUNT	SA_PUBLIC_URL
 health	health-assistant	health-assistant	.env	/health	8090	0.11.2	0.11.2	HA_TRUSTED_PROXY_COUNT	APP_URL'
 # END MATRIX
 

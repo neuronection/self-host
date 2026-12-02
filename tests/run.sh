@@ -83,13 +83,13 @@ cat > "$S1/bin/curl" <<'CURL'
 printf '%03d' 200
 CURL
 chmod +x "$S1/bin/docker" "$S1/bin/curl"
-for spec in "career-assistant 0.18.3 career docker/.env CAREER_TRUSTED_PROXY_COUNT=2 CAREER_PUBLIC_URL=https://career.example.com" \
-            "study-assistant 0.14.3 study docker/.env SA_TRUSTED_PROXY_COUNT=2" \
+for spec in "career-assistant 0.18.3 career .env CAREER_TRUSTED_PROXY_COUNT=2 CAREER_PUBLIC_URL=https://career.example.com" \
+            "study-assistant 0.14.3 study .env SA_TRUSTED_PROXY_COUNT=2" \
             "health-assistant 0.11.2 health .env HA_TRUSTED_PROXY_COUNT=2 APP_URL=https://health.example.com"; do
     # fixed-field rows; deliberate word split
     # shellcheck disable=SC2086
     set -- $spec
-    mkdir -p "$S1/home/$1/$4" 2>/dev/null || mkdir -p "$S1/home/$1"
+    mkdir -p "$S1/home/$1"
     printf '{"version": "%s"}\n' "$2" > "$S1/home/$1/manifest.json"
     ENVF="$S1/home/$1/$4"
     mkdir -p "$(dirname "$ENVF")"
@@ -130,9 +130,9 @@ cat > "$S2/bin/curl" <<'CURL'
 printf '%03d' 200
 CURL
 chmod +x "$S2/bin/docker" "$S2/bin/curl"
-mkdir -p "$S2/home/career-assistant/docker" "$S2/home/study-assistant/docker" "$S2/home/health-assistant"
+mkdir -p "$S2/home/career-assistant" "$S2/home/study-assistant" "$S2/home/health-assistant"
 printf '{"version": "0.18.2"}\n' > "$S2/home/career-assistant/manifest.json"
-printf 'CAREER_SESSION_KEY=secretish\nCAREER_PUBLIC_URL=https://career.example.com\n' > "$S2/home/career-assistant/docker/.env"
+printf 'CAREER_SESSION_KEY=secretish\nCAREER_PUBLIC_URL=https://career.example.com\n' > "$S2/home/career-assistant/.env"
 printf '{"version": "0.14.3"}\n' > "$S2/home/study-assistant/manifest.json"
 printf '{"version": "0.11.2"}\n' > "$S2/home/health-assistant/manifest.json"
 
@@ -146,7 +146,7 @@ assert_contains "https but CAREER_TRUSTED_PROXY_COUNT is not set" "$(cat "$WORK/
 # even when the same key name appears in the env file.
 SECRET="super-secret-value-abc123"
 printf 'CAREER_PASSWORD=%s\nCAREER_TRUSTED_PROXY_COUNT=1\nCAREER_PUBLIC_URL=https://career.example.com\n' "$SECRET" \
-    > "$S2/home/career-assistant/docker/.env"
+    > "$S2/home/career-assistant/.env"
 ST=$(run_check "$S2" --json)
 assert_not_contains "$SECRET" "$(cat "$WORK/out.txt")" "secret value never printed (--json)"
 assert_not_contains "$SECRET" "$(cat "$WORK/err.txt")" "secret value never printed (stderr)"
