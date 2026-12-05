@@ -22,15 +22,15 @@ the new host.
 > before the first off-host copy. If you must copy an archive by hand,
 > encrypt it first and keep the private key off the VM.
 
-## Existing installs: `docker/.env` → `.env`
+## Existing installs: legacy `docker/.env` → root `.env`
 
 Career and study installs created before the family env contract keep
-the live env file at `docker/.env`; health has always used the root
+the live env file at the legacy `docker/.env`; health has always used the root
 `.env`. The next `--upgrade` (the bootstrap one-liner, which hands off
 to the new release's `scripts/update.sh`) migrates `docker/.env` to
-`.env` and leaves the old `docker/.env` in the pre-upgrade tree, so
+`.env` and leaves the old legacy `docker/.env` in the pre-upgrade tree, so
 `--rollback` still restores the previous install. After the migration,
-edit the root `.env`; `docker/.env` is only the old copy.
+edit the root `.env`; the legacy `docker/.env` is only the old copy.
 
 ## Runbook (per app)
 
@@ -51,7 +51,7 @@ to the new VM
 On the **new** VM:
 
 ```bash
-# 1. install the current release. --env-only is an install flag, not a
+# 1. install the current release. The env flag is an install flag, not a
 #    bootstrap flag: forward it after the bootstrap's -- separator. It
 #    writes the env file and stops without starting the stack.
 curl -fsSL https://neuronection.com/install/career.sh | bash -s -- -- --env-only
