@@ -1,57 +1,59 @@
+<!-- NEURONECTION:HEADER:START -->
+<div align="center">
+
 # Self-hosting Neuronection
 
-Three apps, one honest story. Pick the path that matches your machine —
-every path below is the same three-line installer, just with different
-expectations.
+Run Career, Study and Health Assistant on your own host.
 
-| Tier | Who it's for | What you get |
-|---|---|---|
-| **Simple self-host** | a small machine, home LAN | `curl \| bash` per app; plain HTTP on a per-app port; password login; VPN for remote access |
-| **Power self-host** | web-server admins | the same installers behind **your own** reverse proxy with TLS; passkeys + Web Push live |
-| **Desktop apps** | everyone else | the desktop downloads at neuronection.com — not this repo |
+[![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
+
+**[Documentation](#documentation)**
+
+Part of the <a href="https://neuronection.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection.png?v=4" height="22" align="middle" alt=""></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="14" align="middle" alt="Neuronection"></picture></a> family
+
+</div>
+<!-- NEURONECTION:HEADER:END -->
+
+Pick the tier that matches your machine: simple self-hosting on a home LAN (plain HTTP per port, VPN for remote access), power self-hosting behind your own reverse proxy with TLS, or the desktop apps from neuronection.com. This repository covers the first two paths.
+
+## Requirements
+
+- A Linux host you control, with `bash` 4+, `curl`, `tar`, `python3` and `sha256sum` or `shasum`.
+- Docker with Compose v2 and a non-root account that can run Docker.
+- Free ports for the apps you install: Health `8090`, Study `8091`, Career `8092` by default.
+- `check.sh` needs `bash`, `docker`, `python3` and `curl`.
 
 ## Quick start
 
-Each app installs and starts with one command. Per-product default ports
-(health **8090**, study **8091**, career **8092**) mean one, two or all
-three apps coexist on one host with **no flags at all**:
+Download one release bootstrap, inspect it, then run it. The three apps use their own default ports, so they can share a host without flags; start with Health Assistant:
 
 ```bash
-curl -fsSL https://neuronection.com/install/health.sh | bash   # → http://<host>:8090
-curl -fsSL https://neuronection.com/install/study.sh  | bash   # → http://<host>:8091
-curl -fsSL https://neuronection.com/install/career.sh | bash   # → http://<host>:8092
+curl -fL https://neuronection.com/install/health.sh -o health-bootstrap.sh
+less health-bootstrap.sh
+bash health-bootstrap.sh
 ```
 
-Secrets (database passwords, session keys, health's VAPID pair) are
-generated automatically — you are never asked for a key. The only prompt
-in the whole flow is health's one "Public App URL" question, whose
-default (`http://<hostname>:8090`) already works on the machine's own
-name; `--app-url` skips it.
+The installer verifies the release bundle, generates `~/health-assistant/.env` and starts the stack on the loopback interface. Open `http://127.0.0.1:8090`, check `/health` and `/ready`, and create the first account or complete the setup token flow it prints. For Study (`study.sh`, port `8091`) and Career (`career.sh`, port `8092`) follow the same three steps using the matching file name. See the product guides for each app's exact prerequisites.
+
+To undo the Health install safely, stop and remove its containers while keeping data:
+
+```bash
+bash ~/health-assistant/scripts/uninstall.sh
+```
+
+`--purge` also removes that app's named volumes after showing what will be deleted and asking for confirmation.
 
 ## Is my host set up right?
 
+Download and inspect the read-only verifier, then run it:
+
 ```bash
-curl -fsSL https://neuronection.com/install/check.sh | bash
+curl -fL https://neuronection.com/install/check.sh -o check.sh
+less check.sh
+bash check.sh
 ```
 
-`check.sh` is a **read-only** alignment verifier: ports vs the family
-table, health endpoints, installed versions vs the compatibility matrix,
-proxy posture. It never changes anything. `--json` for scripts; exit `2`
-means something is misaligned and the report names it.
-
-## Docs
-
-- [`docs/co-location.md`](docs/co-location.md) — several apps on one
-  host: the port table, hostnames, VPN access, plain-HTTP limitations.
-- [`docs/byo-proxy.md`](docs/byo-proxy.md) — putting the apps behind
-  your own reverse proxy (TLS, headers, WebSocket, uploads): what the
-  apps need from it, with nginx and Caddy samples.
-- [`docs/compatibility.md`](docs/compatibility.md) — which versions
-  `check.sh` knows about and what it checks.
-- [`docs/migration.md`](docs/migration.md) — moving an instance to
-  another VM: backup (the archive includes `.env`) → restore with
-  `--with-env` → merge the key-level diff; why the data key must
-  travel with the archive.
+`check.sh` compares ports, health endpoints, installed versions and proxy posture against the compatibility matrix, never changes anything, and exits `2` when something is misaligned.
 
 ## Operating an install
 
@@ -64,15 +66,33 @@ bash scripts/uninstall.sh       # remove containers; keeps your data
 bash scripts/uninstall.sh --purge   # …and delete this app's volumes (asks)
 ```
 
+<!-- NEURONECTION:DOCUMENTATION:START -->
+## Documentation
+
+| Task | Guides |
+| --- | --- |
+| Choose and run | [Co-location](docs/co-location.md) · [Reverse proxy](docs/byo-proxy.md) · [Compatibility](docs/compatibility.md) · [Moving an instance](docs/migration.md) |
+<!-- NEURONECTION:DOCUMENTATION:END -->
+
+<!-- NEURONECTION:SECURITY:START -->
+## Security
+
+[Security guidance](docs/byo-proxy.md)
+<!-- NEURONECTION:SECURITY:END -->
+
+Review the reverse-proxy and TLS guidance before exposing an app beyond loopback. Each product owns its installation and recovery guide.
+
 ## Repository layout
 
 ```text
 check.sh            read-only alignment verifier (self-contained)
 matrix.tsv          the compatibility matrix (generated in dev, embedded in check.sh)
-docs/               co-location, byo-proxy, compatibility
+docs/               co-location, byo-proxy, compatibility, migration
 tests/run.sh        the check.sh wall: 21 cases, fake docker + fake curl
 ```
 
-`check.sh` needs bash, docker, python3 and curl. Everything here is
-Apache-2.0; every release ships `SHA256SUMS` — read the script before
-you pipe it.
+<!-- NEURONECTION:LICENSE:START -->
+## License
+
+[Apache License 2.0](LICENSE)
+<!-- NEURONECTION:LICENSE:END -->
